@@ -137,12 +137,29 @@ Project root `unzip asio.zip` or Download asio new version to project root part
 ````
 Directory like this
 
+#### 4.1 macOS (Homebrew)
 
+Install required dependencies:
+```shell
+brew install asio cmake openssl zlib brotli
+```
+
+Build in Debug mode (no elevated permissions required):
 ```shell
 mkdir build
-cd build
-cmake ..
-make
+cmake -B build -DCMAKE_BUILD_TYPE=Debug
+cmake --build build -j$(sysctl -n hw.ncpu)
+```
+
+The compiled binary is output to `bin/paozhu`.
+
+#### 4.2 Release mode (Linux / macOS with sudo)
+
+Release mode copies config files to `/usr/local/etc/paozhu`, so `sudo` is required on macOS:
+```shell
+sudo mkdir -p /usr/local/etc/paozhu
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j$(nproc)
 ```
 
 Use in production environment,Compile as daemon 
@@ -206,43 +223,63 @@ Use h2load and ab testing, you must enable the cmake compilation option `-DENABL
 
 ###  8.1 Sample Hello world
 
-In the `controller/src` directory of the project `testhello.cpp` file, It is recommended to place all business code entries in `controller/src`, as annotations will be automatically extracted for URL mapping.
+The project includes a minimal Hello World controller at `controller/src/helloworld.cpp` with its header at `controller/include/helloworld.h`.
 
+**controller/include/helloworld.h**
 ```c++
-#include "orm.h"
+#pragma once
 #include "httppeer.h"
-#include "testhello.h"
+
+namespace http
+{
+    std::string hello_world(std::shared_ptr<httppeer> peer);
+}
+```
+
+**controller/src/helloworld.cpp**
+```c++
+#include "httppeer.h"
+#include "helloworld.h"
+
 namespace http
 {
 //@urlpath(null,hello)
-std::string testhello(std::shared_ptr<httppeer> peer)
+std::string hello_world(std::shared_ptr<httppeer> peer)
 {
-  httppeer &client = peer->get_peer();
-  client << " Hello world! 🧨 Paozhu c++ web framework ";
-	
-  auto users = orm::cms::User();
-  try
-  {
-    users.where("name","admin").fetch_one();
-    if (users.getUserid() > 0)
-    {
-      client<<"<p>found:"<<users.data.name<<"</p>";
-      return "";
-    }
-  }
-  catch (std::exception &e)
-  {
-    client << "<p>" << e.what() << "</p>";
+    httppeer &client = peer->get_peer();
+    peer->set_header("Content-Type", "text/plain; charset=utf-8");
+    client << "Hello, World! Welcome to Paozhu C++ Web Framework!";
     return "";
-  }
-  return "";
 }
 
-}// namespace http
+} // namespace http
 ```
-Open the browser and enter `http://localhost/hello`  
 
-`//@urlpath(null,hello)` is annotation  
+#### Running the Hello World app
+
+1. Build the project (see §4):
+   ```shell
+   cmake -B build -DCMAKE_BUILD_TYPE=Debug
+   cmake --build build -j$(sysctl -n hw.ncpu)
+   ```
+
+2. Update `conf/server.conf` — replace all `/Users/hzq/paozhu` paths with your project path:
+   ```shell
+   sed -i '' "s|/Users/hzq/paozhu|$(pwd)|g" conf/server.conf
+   ```
+
+3. Run the server (port 80 requires root; use a non-privileged port if needed):
+   ```shell
+   sudo ./bin/paozhu conf/server.conf
+   ```
+
+4. Open a browser or use curl:
+   ```shell
+   curl http://localhost/hello
+   # => Hello, World! Welcome to Paozhu C++ Web Framework!
+   ```
+
+`//@urlpath(null,hello)` is the URL-mapping annotation — the framework automatically extracts it and maps `GET /hello` to the `hello_world` function.  
 
 
 ###  8.2 Sample Article list,search,pagebar
